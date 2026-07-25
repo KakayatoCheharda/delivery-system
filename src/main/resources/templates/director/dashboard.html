@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Директор - Дашборд</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки<br><small class="text-muted">Директор</small></h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/director/dashboard" class="nav-link text-white active">Дашборд</a></li>
+                <li class="nav-item"><a href="/director/staff" class="nav-link text-white">Персонал</a></li>
+                <li class="nav-item"><a href="/director/slots" class="nav-link text-white">Смены</a></li>
+                <li class="nav-item"><a href="/director/clients" class="nav-link text-white">Клиенты</a></li>
+                <li class="nav-item"><a href="/director/reports" class="nav-link text-white">Отчёты</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <!-- Main content -->
+        <div class="col-md-10 p-4">
+            <h2><i class="fas fa-chart-line me-2"></i>Панель управления</h2>
+
+            <!-- Stats Cards -->
+            <div class="row mt-4">
+                <div class="col-md-3">
+                    <div class="card text-white bg-primary shadow">
+                        <div class="card-body">
+                            <h5 class="card-title"><i class="fas fa-users me-2"></i>Сотрудников</h5>
+                            <h2 id="staffCount">0</h2>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-white bg-success shadow">
+                        <div class="card-body">
+                            <h5 class="card-title"><i class="fas fa-calendar-check me-2"></i>Смен на утверждении</h5>
+                            <h2 id="pendingSlotsCount">0</h2>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-white bg-info shadow">
+                        <div class="card-body">
+                            <h5 class="card-title"><i class="fas fa-shopping-cart me-2"></i>Заказов</h5>
+                            <h2 id="ordersCount">0</h2>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-white bg-warning shadow">
+                        <div class="card-body">
+                            <h5 class="card-title"><i class="fas fa-exclamation-triangle me-2"></i>Мошенников</h5>
+                            <h2 id="fraudCount">0</h2>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Row -->
+            <div class="row mt-4">
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header bg-light">
+                            <strong>Статусы заказов</strong>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="ordersChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header bg-light">
+                            <strong>Топ-5 товаров</strong>
+                        </div>
+                        <div class="card-body">
+                            <table class="table table-sm">
+                                <thead><tr><th>Товар</th><th>Продано</th></tr></thead>
+                                <tbody id="topProductsTable"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/login';
+
+    async function loadStats() {
+        try {
+            const staffRes = await fetch('/api/director/staff', {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const staff = await staffRes.json();
+            document.getElementById('staffCount').innerText = staff.length;
+
+            const slotsRes = await fetch('/api/director/slots/pending', {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const slots = await slotsRes.json();
+            document.getElementById('pendingSlotsCount').innerText = slots.length;
+
+            const ordersRes = await fetch('/api/director/orders', {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const orders = await ordersRes.json();
+            document.getElementById('ordersCount').innerText = orders.length;
+
+            const fraudRes = await fetch('/api/director/clients/fraud', {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const fraud = await fraudRes.json();
+            document.getElementById('fraudCount').innerText = fraud.length;
+
+            const statusRes = await fetch('/api/director/stats/orders-by-status', {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const statusStats = await statusRes.json();
+
+            new Chart(document.getElementById('ordersChart'), {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(statusStats),
+                    datasets: [{
+                        data: Object.values(statusStats),
+                        backgroundColor: ['#ffc107', '#0dcaf0', '#0d6efd', '#198754', '#dc3545']
+                    }]
+                }
+            });
+
+            const topRes = await fetch('/api/director/stats/top-products', {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const topProducts = await topRes.json();
+            const tbody = document.getElementById('topProductsTable');
+            tbody.innerHTML = '';
+            topProducts.slice(0,5).forEach(p => {
+                tbody.innerHTML += `<tr><td>${p[0]}</td><td>${p[1]}</td></tr>`;
+            });
+
+        } catch (error) {
+            console.error('Ошибка загрузки статистики:', error);
+        }
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadStats();
+</script>
+</body>
+</html>

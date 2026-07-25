@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Доступность</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки</h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/staff/dashboard" class="nav-link text-white">Дашборд</a></li>
+                <li class="nav-item"><a href="/staff/availability" class="nav-link text-white active">Доступность</a></li>
+                <li class="nav-item"><a href="/staff/shifts" class="nav-link text-white">Мои смены</a></li>
+                <li class="nav-item"><a href="/staff/earnings" class="nav-link text-white">Расчёт заработка</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <div class="col-md-10 p-4">
+            <h2><i class="fas fa-calendar-alt me-2"></i>Моя доступность</h2>
+
+            <div class="row">
+                <div class="col-md-5">
+                    <div class="card shadow mb-4">
+                        <div class="card-header bg-primary text-white">
+                            <i class="fas fa-plus-circle me-2"></i>Добавить доступность
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label class="form-label">Дата</label>
+                                <input type="date" id="slotDate" class="form-control">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Время начала</label>
+                                <input type="time" id="startTime" class="form-control" step="900">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Время окончания</label>
+                                <input type="time" id="endTime" class="form-control" step="900">
+                            </div>
+                            <button class="btn btn-primary w-100" onclick="createSlot()">
+                                <i class="fas fa-save"></i> Отправить на утверждение
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-7">
+                    <div class="card shadow">
+                        <div class="card-header bg-success text-white">
+                            <i class="fas fa-list me-2"></i>Мои заявки
+                        </div>
+                        <div class="card-body p-0">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                <tr><th>Дата</th><th>Время работы</th><th>Статус</th><th>Решение</th></tr>
+                                </thead>
+                                <tbody id="slotsTable"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const phone = localStorage.getItem('phone');
+
+    if (!token) window.location.href = '/login';
+
+    async function loadSlots() {
+        try {
+            const response = await fetch(`/api/staff/${phone}/slots`, {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const slots = await response.json();
+
+            const tbody = document.getElementById('slotsTable');
+            tbody.innerHTML = '';
+
+            slots.forEach(slot => {
+                const statusColors = {
+                    'на утверждении': 'warning',
+                    'утверждена': 'success',
+                    'отклонена': 'danger'
+                };
+
+                const row = tbody.insertRow();
+                row.insertCell(0).innerText = slot.slotDate;
+                row.insertCell(1).innerText = `${slot.availabilityStartTime?.slice(11, 16)} - ${slot.availabilityEndTime?.slice(11, 16)}`;
+                row.insertCell(2).innerHTML = `<span class="badge bg-${statusColors[slot.availabilityStatusTitle] || 'secondary'}">${slot.availabilityStatusTitle || 'на утверждении'}</span>`;
+                row.insertCell(3).innerText = slot.reductionReason || '—';
+            });
+        } catch (error) {
+            console.error('Ошибка загрузки слотов:', error);
+        }
+    }
+
+    async function createSlot() {
+        const date = document.getElementById('slotDate').value;
+        const startTime = document.getElementById('startTime').value;
+        const endTime = document.getElementById('endTime').value;
+
+        if (!date || !startTime || !endTime) {
+            alert('Заполните все поля');
+            return;
+        }
+
+        const start = new Date(`${date}T${startTime}`);
+        const end = new Date(`${date}T${endTime}`);
+        const diffHours = (end - start) / (1000 * 60 * 60);
+
+        if (diffHours < 3) {
+            alert('Длительность доступности должна быть не менее 3 часов');
+            return;
+        }
+
+        if (start >= end) {
+            alert('Время окончания должно быть позже времени начала');
+            return;
+        }
+
+        const startDateTime = `${date}T${startTime}:00`;
+        const endDateTime = `${date}T${endTime}:00`;
+
+        try {
+            const response = await fetch(`/api/staff/${phone}/slot?date=${date}&startTime=${startDateTime}&endTime=${endDateTime}`, {
+                method: 'POST',
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+
+            if (response.ok) {
+                alert('Заявка отправлена директору');
+                document.getElementById('slotDate').value = '';
+                document.getElementById('startTime').value = '';
+                document.getElementById('endTime').value = '';
+                loadSlots();
+            } else {
+                const error = await response.text();
+                alert('Ошибка: ' + error);
+            }
+        } catch (error) {
+            alert('Ошибка соединения с сервером');
+        }
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadSlots();
+</script>
+</body>
+</html>

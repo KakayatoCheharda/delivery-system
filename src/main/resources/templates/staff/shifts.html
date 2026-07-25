@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Мои смены</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки</h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/staff/dashboard" class="nav-link text-white">Дашборд</a></li>
+                <li class="nav-item"><a href="/staff/availability" class="nav-link text-white">Доступность</a></li>
+                <li class="nav-item"><a href="/staff/shifts" class="nav-link text-white active">Мои смены</a></li>
+                <li class="nav-item"><a href="/staff/earnings" class="nav-link text-white">Расчёт заработка</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <div class="col-md-10 p-4">
+            <h2><i class="fas fa-clock me-2"></i>Мои смены</h2>
+
+            <table class="table table-bordered mt-4">
+                <thead class="table-dark">
+                <tr><th>Дата</th><th>Плановая смена</th><th>Фактическая смена</th><th>Статус</th><th>Действия</th></tr>
+                </thead>
+                <tbody id="shiftsTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const phone = localStorage.getItem('phone');
+
+    if (!token) window.location.href = '/login';
+
+    async function loadShifts() {
+        try {
+            const response = await fetch(`/api/staff/${phone}/slots`, {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const slots = await response.json();
+
+            const tbody = document.getElementById('shiftsTable');
+            tbody.innerHTML = '';
+
+            slots.forEach(slot => {
+                if (slot.availabilityStatusTitle === 'утверждена') {
+                    const row = tbody.insertRow();
+                    row.insertCell(0).innerText = slot.slotDate;
+                    row.insertCell(1).innerText = `${slot.startTimePlan?.slice(11, 16)} - ${slot.endTimePlan?.slice(11, 16)}`;
+                    row.insertCell(2).innerHTML = slot.startTimeFact ? `${slot.startTimeFact?.slice(11, 16)} - ${slot.endTimeFact?.slice(11, 16)}` : '<span class="text-muted">не начата</span>';
+
+                    let statusHtml = '';
+                    if (!slot.startTimeFact) {
+                        statusHtml = '<span class="badge bg-warning">Ожидает начала</span>';
+                    } else if (slot.shiftStatusTitle === 'отработана полностью') {
+                        statusHtml = '<span class="badge bg-success">Завершена полностью</span>';
+                    } else if (slot.shiftStatusTitle === 'отработана не полностью') {
+                        statusHtml = '<span class="badge bg-danger">Завершена не полностью</span>';
+                    }
+                    row.insertCell(3).innerHTML = statusHtml;
+
+                    let actions = '';
+                    if (!slot.startTimeFact) {
+                        actions = `<button class="btn btn-sm btn-primary" onclick="startShift('${slot.slotDate}')">Начать смену</button>`;
+                    } else if (!slot.endTimeFact) {
+                        actions = `<button class="btn btn-sm btn-success" onclick="finishShift('${slot.slotDate}')">Завершить смену</button>`;
+                    }
+                    row.insertCell(4).innerHTML = actions;
+                }
+            });
+        } catch (error) {
+            console.error('Ошибка загрузки смен:', error);
+        }
+    }
+
+    async function startShift(date) {
+        const now = new Date().toISOString().slice(0, 19);
+        alert('Функция начала смены: ' + date);
+    }
+
+    async function finishShift(date) {
+        const now = new Date().toISOString().slice(0, 19);
+        alert('Функция завершения смены: ' + date);
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadShifts();
+</script>
+</body>
+</html>

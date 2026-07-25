@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Клиент - Корзина</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки</h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/client/dashboard" class="nav-link text-white">Дашборд</a></li>
+                <li class="nav-item"><a href="/client/catalog" class="nav-link text-white">Каталог</a></li>
+                <li class="nav-item"><a href="/client/orders" class="nav-link text-white">Мои заказы</a></li>
+                <li class="nav-item"><a href="/client/cart" class="nav-link text-white active">Корзина <span id="cartCount" class="badge bg-danger">0</span></a></li>
+                <li class="nav-item"><a href="/client/profile" class="nav-link text-white">Профиль</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <!-- Main content -->
+        <div class="col-md-10 p-4">
+            <h2 class="mb-4"><i class="fas fa-shopping-cart me-2"></i>Корзина</h2>
+
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="card shadow">
+                        <div class="card-body p-0">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                <tr>
+                                    <th>Товар</th>
+                                    <th>Цена</th>
+                                    <th>Кол-во</th>
+                                    <th>Сумма</th>
+                                    <th></th>
+                                </tr>
+                                </thead>
+                                <tbody id="cartTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card shadow">
+                        <div class="card-header bg-light">
+                            <strong>Оформление заказа</strong>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label class="form-label">Выберите адрес доставки</label>
+                                <select id="addressSelect" class="form-select">
+                                    <option value="">Загрузка...</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Комментарий</label>
+                                <textarea id="comment" class="form-control" rows="2" placeholder="Пожелания по доставке..."></textarea>
+                            </div>
+                            <div class="form-check mb-3">
+                                <input type="checkbox" id="leaveByDoor" class="form-check-input">
+                                <label class="form-check-label">Оставить у двери (если нет дома)</label>
+                            </div>
+                            <hr>
+                            <div class="d-flex justify-content-between">
+                                <strong>Итого:</strong>
+                                <strong id="totalAmount">0 ₽</strong>
+                            </div>
+                            <button class="btn btn-primary w-100 mt-3" onclick="checkout()">
+                                <i class="fas fa-check-circle"></i> Оформить заказ
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const phone = localStorage.getItem('phone');
+
+    if (!token) window.location.href = '/login';
+
+    function loadCart() {
+        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        const tbody = document.getElementById('cartTableBody');
+        tbody.innerHTML = '';
+
+        let total = 0;
+        cart.forEach((item, index) => {
+            const sum = item.price * item.quantity;
+            total += sum;
+
+            const row = tbody.insertRow();
+            row.insertCell(0).innerHTML = `<strong>${item.title}</strong><br><small class="text-muted">${item.article}</small>`;
+            row.insertCell(1).innerText = item.price + ' ₽';
+            row.insertCell(2).innerHTML = `
+                    <div class="input-group" style="width: 120px;">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="updateQuantity(${index}, -1)">-</button>
+                        <input type="text" class="form-control text-center" value="${item.quantity}" readonly style="max-width: 50px;">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="updateQuantity(${index}, 1)">+</button>
+                    </div>
+                `;
+            row.insertCell(3).innerText = sum + ' ₽';
+            row.insertCell(4).innerHTML = `<button class="btn btn-sm btn-danger" onclick="removeFromCart(${index})"><i class="fas fa-trash"></i></button>`;
+        });
+
+        document.getElementById('totalAmount').innerText = total + ' ₽';
+        document.getElementById('cartCount').innerText = cart.length;
+
+        if (cart.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Корзина пуста. Перейдите в <a href="/client/catalog">каталог</a></td></tr>';
+        }
+    }
+
+    function updateQuantity(index, delta) {
+        let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        let newQty = cart[index].quantity + delta;
+        if (newQty < 1) newQty = 1;
+        cart[index].quantity = newQty;
+        localStorage.setItem('cart', JSON.stringify(cart));
+        loadCart();
+    }
+
+    function removeFromCart(index) {
+        let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        cart.splice(index, 1);
+        localStorage.setItem('cart', JSON.stringify(cart));
+        loadCart();
+    }
+
+    async function loadAddresses() {
+        try {
+            const response = await fetch(`/api/client/${phone}/addresses`, {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const addresses = await response.json();
+            const select = document.getElementById('addressSelect');
+            select.innerHTML = '';
+
+            if (addresses.length === 0) {
+                select.innerHTML = '<option value="">Нет адресов, добавьте в профиле</option>';
+            } else {
+                addresses.forEach(addr => {
+                    select.innerHTML += `<option value="${addr.code}">${addr.street}, ${addr.building}, кв.${addr.apartment}</option>`;
+                });
+            }
+        } catch (error) {
+            console.error('Ошибка загрузки адресов:', error);
+        }
+    }
+
+    async function checkout() {
+        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        const addressCode = document.getElementById('addressSelect').value;
+        const comment = document.getElementById('comment').value;
+        const leaveByDoor = document.getElementById('leaveByDoor').checked;
+
+        if (cart.length === 0) {
+            alert('Корзина пуста');
+            return;
+        }
+
+        if (!addressCode) {
+            alert('Выберите адрес доставки');
+            return;
+        }
+
+        const items = cart.map(item => ({
+            article: item.article,
+            quantity: item.quantity
+        }));
+
+        try {
+            const response = await fetch(`/api/client/${phone}/order`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    addressClientCode: parseInt(addressCode),
+                    comment: comment,
+                    leaveByDoor: leaveByDoor,
+                    items: items
+                })
+            });
+
+            if (response.ok) {
+                alert('Заказ успешно оформлен!');
+                localStorage.removeItem('cart');
+                window.location.href = '/client/orders';
+            } else {
+                const error = await response.text();
+                alert('Ошибка: ' + error);
+            }
+        } catch (error) {
+            alert('Ошибка соединения с сервером');
+        }
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadCart();
+    loadAddresses();
+</script>
+</body>
+</html>

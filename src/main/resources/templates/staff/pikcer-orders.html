@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Сборщик - Заказы</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки</h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/staff/dashboard" class="nav-link text-white">Дашборд</a></li>
+                <li class="nav-item"><a href="/staff/availability" class="nav-link text-white">Доступность</a></li>
+                <li class="nav-item"><a href="/staff/shifts" class="nav-link text-white">Мои смены</a></li>
+                <li class="nav-item"><a href="/picker/orders" class="nav-link text-white active">Заказы</a></li>
+                <li class="nav-item"><a href="/staff/earnings" class="nav-link text-white">Расчёт заработка</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <div class="col-md-10 p-4">
+            <h2><i class="fas fa-boxes me-2"></i>Мои заказы на сборку</h2>
+
+            <div class="mt-4">
+                <div class="row" id="ordersContainer"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const phone = localStorage.getItem('phone');
+
+    if (!token) window.location.href = '/login';
+
+    async function loadOrders() {
+        try {
+            const response = await fetch(`/api/staff/${phone}/picker-orders`, {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const orders = await response.json();
+
+            const container = document.getElementById('ordersContainer');
+            container.innerHTML = '';
+
+            if (orders.length === 0) {
+                container.innerHTML = '<div class="alert alert-info">Нет заказов</div>';
+                return;
+            }
+
+            orders.forEach(order => {
+                const col = document.createElement('div');
+                col.className = 'col-md-6 mb-3';
+
+                let actions = '';
+                if (order.statusTitle === 'сборка' && !order.pickingEndTime) {
+                    actions = `<button class="btn btn-success w-100" onclick="finishOrder(${order.code})">
+                            <i class="fas fa-check-circle"></i> Завершить сборку
+                        </button>`;
+                } else if (order.statusTitle === 'сборка' && !order.pickingStartTime) {
+                    actions = `<button class="btn btn-primary w-100" onclick="startOrder(${order.code})">
+                            <i class="fas fa-play-circle"></i> Начать сборку
+                        </button>`;
+                } else if (order.statusTitle === 'доставка') {
+                    actions = `<button class="btn btn-secondary w-100" disabled><i class="fas fa-check"></i> Передан курьеру</button>`;
+                }
+
+                col.innerHTML = `
+                        <div class="card shadow">
+                            <div class="card-header bg-light">
+                                <strong>Заказ #${order.code}</strong>
+                                <span class="badge bg-${getStatusColor(order.statusTitle)} float-end">${getStatusText(order.statusTitle)}</span>
+                            </div>
+                            <div class="card-body">
+                                <p><strong>Адрес:</strong> Адрес #${order.addressClientCode}</p>
+                                <p><strong>Время оформления:</strong> ${order.registrationTime?.slice(0, 16).replace('T', ' ') || '-'}</p>
+                                <p><strong>Время начала сборки:</strong> ${order.pickingStartTime?.slice(0, 16).replace('T', ' ') || 'не начата'}</p>
+                            </div>
+                            <div class="card-footer">
+                                ${actions}
+                            </div>
+                        </div>
+                    `;
+                container.appendChild(col);
+            });
+        } catch (error) {
+            console.error('Ошибка загрузки заказов:', error);
+        }
+    }
+
+    async function startOrder(orderCode) {
+        try {
+            const response = await fetch(`/api/staff/picker/${orderCode}/start`, {
+                method: 'POST',
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            if (response.ok) {
+                alert('Сборка начата!');
+                loadOrders();
+            }
+        } catch (error) {
+            alert('Ошибка при начале сборки');
+        }
+    }
+
+    async function finishOrder(orderCode) {
+        try {
+            const response = await fetch(`/api/staff/picker/${orderCode}/finish`, {
+                method: 'POST',
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            if (response.ok) {
+                alert('Сборка завершена! Заказ передан курьеру.');
+                loadOrders();
+            }
+        } catch (error) {
+            alert('Ошибка при завершении сборки');
+        }
+    }
+
+    function getStatusColor(status) {
+        const colors = {'новый': 'warning', 'сборка': 'info', 'доставка': 'success', 'доставлен': 'success', 'отменён': 'danger'};
+        return colors[status] || 'secondary';
+    }
+
+    function getStatusText(status) {
+        const texts = {'новый': 'Новый', 'сборка': 'Сборка', 'доставка': 'У курьера', 'доставлен': 'Доставлен', 'отменён': 'Отменён'};
+        return texts[status] || status;
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadOrders();
+</script>
+</body>
+</html>

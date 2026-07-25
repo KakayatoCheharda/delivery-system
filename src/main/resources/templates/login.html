@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Вход - Сервис доставки</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white text-center">
+                    <h4>Вход в систему доставки</h4>
+                </div>
+                <div class="card-body">
+                    <form id="loginForm">
+                        <div class="mb-3">
+                            <label class="form-label">Телефон</label>
+                            <input type="tel" id="phone" class="form-control" placeholder="89001234567" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Пароль</label>
+                            <input type="password" id="password" class="form-control" placeholder="****" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Войти</button>
+                    </form>
+                    <div id="errorMsg" class="alert alert-danger mt-3 d-none"></div>
+                </div>
+            </div>
+            <div class="text-center mt-3 text-muted">
+                <small>Тестовые данные: телефон = пароль</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const phone = document.getElementById('phone').value;
+        const password = document.getElementById('password').value;
+
+        try {
+            const response = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({phone, password})
+            });
+            const data = await response.json();
+
+            if (response.ok) {
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('role', data.role);
+                localStorage.setItem('phone', data.phone);
+
+                if (data.role === 'ROLE_CLIENT') window.location.href = '/client/dashboard';
+                else if (data.role === 'ROLE_STAFF') window.location.href = '/staff/dashboard';
+                else if (data.role === 'ROLE_DIRECTOR') window.location.href = '/director/dashboard';
+            } else {
+                document.getElementById('errorMsg').textContent = data.message || 'Ошибка входа';
+                document.getElementById('errorMsg').classList.remove('d-none');
+            }
+        } catch (error) {
+            document.getElementById('errorMsg').textContent = 'Ошибка соединения с сервером';
+            document.getElementById('errorMsg').classList.remove('d-none');
+        }
+    });
+</script>
+</body>
+</html>

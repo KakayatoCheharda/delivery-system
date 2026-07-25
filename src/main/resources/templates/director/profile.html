@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Мой профиль - Сотрудник</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки</h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/staff/dashboard" class="nav-link text-white">Дашборд</a></li>
+                <li class="nav-item"><a href="/staff/availability" class="nav-link text-white">Доступность</a></li>
+                <li class="nav-item"><a href="/staff/shifts" class="nav-link text-white">Мои смены</a></li>
+                <li class="nav-item"><a href="/staff/earnings" class="nav-link text-white">Расчёт заработка</a></li>
+                <li class="nav-item"><a href="/staff/profile" class="nav-link text-white active">Профиль</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <div class="col-md-10 p-4">
+            <h2><i class="fas fa-user-tie me-2"></i>Мой профиль</h2>
+
+            <div class="row mt-4">
+                <div class="col-md-6 mx-auto">
+                    <div class="card shadow">
+                        <div class="card-header bg-primary text-white">
+                            <i class="fas fa-id-card me-2"></i>Личные данные
+                        </div>
+                        <div class="card-body">
+                            <div class="alert alert-info">
+                                <i class="fas fa-info-circle"></i> Роль: <strong id="roleText">...</strong>
+                            </div>
+
+                            <form id="profileForm">
+                                <div class="mb-3">
+                                    <label class="form-label">Фамилия</label>
+                                    <input type="text" id="lastName" class="form-control" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Имя</label>
+                                    <input type="text" id="firstName" class="form-control" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Отчество</label>
+                                    <input type="text" id="patronymic" class="form-control">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Телефон</label>
+                                    <input type="tel" id="phone" class="form-control" readonly disabled>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Email</label>
+                                    <input type="email" id="email" class="form-control" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">ЦФЗ</label>
+                                    <input type="text" id="ogcPhone" class="form-control" readonly disabled>
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100">
+                                    <i class="fas fa-save"></i> Сохранить изменения
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const phone = localStorage.getItem('phone');
+
+    if (!token) window.location.href = '/login';
+
+    async function loadProfile() {
+        const response = await fetch(`/api/staff/${phone}`, {
+            headers: {'Authorization': `Bearer ${token}`}
+        });
+        const staff = await response.json();
+
+        document.getElementById('lastName').value = staff.lastName || '';
+        document.getElementById('firstName').value = staff.firstName || '';
+        document.getElementById('patronymic').value = staff.patronymic || '';
+        document.getElementById('phone').value = staff.phone;
+        document.getElementById('email').value = staff.email || '';
+        document.getElementById('ogcPhone').value = staff.ogcPhone || '-';
+        document.getElementById('roleText').innerText = staff.roleTitle === 'курьер' ? 'Курьер' : 'Сборщик';
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const updatedStaff = {
+            lastName: document.getElementById('lastName').value,
+            firstName: document.getElementById('firstName').value,
+            patronymic: document.getElementById('patronymic').value,
+            email: document.getElementById('email').value
+        };
+
+        const response = await fetch(`/api/staff/${phone}/profile`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(updatedStaff)
+        });
+
+        if (response.ok) {
+            alert('Профиль обновлён');
+        } else {
+            alert('Ошибка при обновлении');
+        }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadProfile();
+</script>
+</body>
+</html>

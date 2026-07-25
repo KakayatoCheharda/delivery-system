@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Мой профиль - Клиент</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки</h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/client/dashboard" class="nav-link text-white">Дашборд</a></li>
+                <li class="nav-item"><a href="/client/catalog" class="nav-link text-white">Каталог</a></li>
+                <li class="nav-item"><a href="/client/orders" class="nav-link text-white">Мои заказы</a></li>
+                <li class="nav-item"><a href="/client/cart" class="nav-link text-white">Корзина</a></li>
+                <li class="nav-item"><a href="/client/profile" class="nav-link text-white active">Профиль</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <!-- Main content -->
+        <div class="col-md-10 p-4">
+            <h2><i class="fas fa-user-circle me-2"></i>Мой профиль</h2>
+
+            <div class="row mt-4">
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header bg-primary text-white">
+                            <i class="fas fa-id-card me-2"></i>Личные данные
+                        </div>
+                        <div class="card-body">
+                            <form id="profileForm">
+                                <div class="mb-3">
+                                    <label class="form-label">Фамилия</label>
+                                    <input type="text" id="lastName" class="form-control" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Имя</label>
+                                    <input type="text" id="firstName" class="form-control" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Отчество</label>
+                                    <input type="text" id="patronymic" class="form-control">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Телефон</label>
+                                    <input type="tel" id="phone" class="form-control" readonly disabled>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Email</label>
+                                    <input type="email" id="email" class="form-control" required>
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100">
+                                    <i class="fas fa-save"></i> Сохранить изменения
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header bg-success text-white">
+                            <i class="fas fa-map-marker-alt me-2"></i>Мои адреса
+                        </div>
+                        <div class="card-body">
+                            <div id="addressesList"></div>
+                            <hr>
+                            <h6>Добавить новый адрес</h6>
+                            <form id="addressForm">
+                                <div class="mb-2">
+                                    <input type="text" id="street" class="form-control" placeholder="Улица" required>
+                                </div>
+                                <div class="mb-2">
+                                    <input type="text" id="building" class="form-control" placeholder="Дом" required>
+                                </div>
+                                <div class="mb-2">
+                                    <input type="text" id="apartment" class="form-control" placeholder="Квартира/помещение" required>
+                                </div>
+                                <div class="mb-2">
+                                    <input type="text" id="intercomCode" class="form-control" placeholder="Код домофона">
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success w-100">
+                                    <i class="fas fa-plus"></i> Добавить адрес
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const phone = localStorage.getItem('phone');
+
+    if (!token) window.location.href = '/login';
+
+    async function loadProfile() {
+        const response = await fetch(`/api/client/${phone}`, {
+            headers: {'Authorization': `Bearer ${token}`}
+        });
+        const client = await response.json();
+
+        document.getElementById('lastName').value = client.lastName || '';
+        document.getElementById('firstName').value = client.firstName || '';
+        document.getElementById('patronymic').value = client.patronymic || '';
+        document.getElementById('phone').value = client.phone;
+        document.getElementById('email').value = client.email || '';
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const updatedClient = {
+            lastName: document.getElementById('lastName').value,
+            firstName: document.getElementById('firstName').value,
+            patronymic: document.getElementById('patronymic').value,
+            email: document.getElementById('email').value
+        };
+
+        const response = await fetch(`/api/client/${phone}/profile`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(updatedClient)
+        });
+
+        if (response.ok) {
+            alert('Профиль обновлён!');
+        } else {
+            alert('Ошибка при обновлении');
+        }
+    });
+
+    async function loadAddresses() {
+        const response = await fetch(`/api/client/${phone}/addresses`, {
+            headers: {'Authorization': `Bearer ${token}`}
+        });
+        const addresses = await response.json();
+
+        const container = document.getElementById('addressesList');
+        container.innerHTML = '';
+
+        addresses.forEach(addr => {
+            container.innerHTML += `
+                    <div class="alert alert-secondary">
+                        <strong>${addr.street}, ${addr.building}</strong><br>
+                        кв. ${addr.apartment}
+                        ${addr.intercomCode ? `<br><small>Код домофона: ${addr.intercomCode}</small>` : ''}
+                        <button class="btn btn-sm btn-danger float-end" onclick="deleteAddress(${addr.code})">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+        });
+    }
+
+    document.getElementById('addressForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const address = {
+            street: document.getElementById('street').value,
+            building: document.getElementById('building').value,
+            apartment: document.getElementById('apartment').value,
+            intercomCode: document.getElementById('intercomCode').value
+        };
+
+        const response = await fetch(`/api/client/${phone}/address`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(address)
+        });
+
+        if (response.ok) {
+            alert('Адрес добавлен!');
+            document.getElementById('addressForm').reset();
+            loadAddresses();
+        } else {
+            alert('Ошибка при добавлении');
+        }
+    });
+
+    async function deleteAddress(code) {
+        if (confirm('Удалить адрес?')) {
+            await fetch(`/api/client/address/${code}`, {
+                method: 'DELETE',
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            loadAddresses();
+        }
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadProfile();
+    loadAddresses();
+</script>
+</body>
+</html>

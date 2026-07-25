@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Управление персоналом</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки<br><small class="text-muted">Директор</small></h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/director/dashboard" class="nav-link text-white">Дашборд</a></li>
+                <li class="nav-item"><a href="/director/staff" class="nav-link text-white active">Персонал</a></li>
+                <li class="nav-item"><a href="/director/slots" class="nav-link text-white">Смены</a></li>
+                <li class="nav-item"><a href="/director/clients" class="nav-link text-white">Клиенты</a></li>
+                <li class="nav-item"><a href="/director/reports" class="nav-link text-white">Отчёты</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <div class="col-md-10 p-4">
+            <h2><i class="fas fa-users me-2"></i>Управление персоналом</h2>
+
+            <div class="mt-4">
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <a class="nav-link active" data-filter="all" href="#" onclick="filterStaff('all'); return false;">Все</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-filter="курьер" href="#" onclick="filterStaff('курьер'); return false;">Курьеры</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-filter="сборщик" href="#" onclick="filterStaff('сборщик'); return false;">Сборщики</a>
+                    </li>
+                </ul>
+
+                <table class="table table-bordered table-hover">
+                    <thead class="table-dark">
+                    <tr>
+                        <th>ФИО</th><th>Телефон</th><th>Email</th><th>Роль</th><th>ЦФЗ</th><th>Статус</th><th>Действия</th>
+                    </tr>
+                    </thead>
+                    <tbody id="staffTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/login';
+
+    let allStaff = [];
+
+    async function loadStaff() {
+        try {
+            const response = await fetch('/api/director/staff', {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            allStaff = await response.json();
+            displayStaff(allStaff);
+        } catch (error) {
+            console.error('Ошибка:', error);
+        }
+    }
+
+    function displayStaff(staff) {
+        const tbody = document.getElementById('staffTable');
+        tbody.innerHTML = '';
+
+        staff.forEach(s => {
+            const row = tbody.insertRow();
+            row.insertCell(0).innerText = `${s.lastName} ${s.firstName} ${s.patronymic || ''}`;
+            row.insertCell(1).innerText = s.phone;
+            row.insertCell(2).innerText = s.email;
+            row.insertCell(3).innerHTML = s.roleTitle === 'курьер' ? '<span class="badge bg-primary">Курьер</span>' : '<span class="badge bg-info">Сборщик</span>';
+            row.insertCell(4).innerText = s.ogcPhone || '-';
+            row.insertCell(5).innerHTML = s.isActive ? '<span class="badge bg-success">Активен</span>' : '<span class="badge bg-danger">Уволен</span>';
+
+            let actions = '';
+            if (s.isActive) {
+                actions = `<button class="btn btn-sm btn-warning" onclick="deactivateStaff('${s.phone}')"><i class="fas fa-user-slash"></i> Уволить</button>`;
+            } else {
+                actions = `<button class="btn btn-sm btn-success" onclick="activateStaff('${s.phone}')"><i class="fas fa-user-plus"></i> Восстановить</button>`;
+            }
+            row.insertCell(6).innerHTML = actions;
+        });
+    }
+
+    function filterStaff(role) {
+        document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
+        event.target.classList.add('active');
+
+        if (role === 'all') {
+            displayStaff(allStaff);
+        } else {
+            const filtered = allStaff.filter(s => s.roleTitle === role);
+            displayStaff(filtered);
+        }
+    }
+
+    async function deactivateStaff(phone) {
+        if (confirm('Уволить сотрудника?')) {
+            await fetch(`/api/director/staff/${phone}/deactivate`, {
+                method: 'PUT',
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            loadStaff();
+        }
+    }
+
+    async function activateStaff(phone) {
+        await fetch(`/api/director/staff/${phone}/activate`, {
+            method: 'PUT',
+            headers: {'Authorization': `Bearer ${token}`}
+        });
+        loadStaff();
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadStaff();
+</script>
+</body>
+</html>

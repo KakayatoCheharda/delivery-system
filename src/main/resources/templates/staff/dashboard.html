@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Сотрудник - Дашборд</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-2 bg-dark text-white vh-100 p-3">
+            <h5 class="mb-4">Сервис доставки</h5>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a href="/staff/dashboard" class="nav-link text-white active">Дашборд</a></li>
+                <li class="nav-item"><a href="/staff/availability" class="nav-link text-white">Доступность</a></li>
+                <li class="nav-item"><a href="/staff/shifts" class="nav-link text-white">Мои смены</a></li>
+                <li class="nav-item" id="ordersLink" style="display:none;"><a href="#" class="nav-link text-white">Заказы</a></li>
+                <li class="nav-item"><a href="/staff/earnings" class="nav-link text-white">Расчёт заработка</a></li>
+                <li class="nav-item"><a href="/staff/profile" class="nav-link text-white">Профиль</a></li>
+                <li class="nav-item"><hr class="bg-light"></li>
+                <li class="nav-item"><a href="/login" class="nav-link text-danger" id="logoutBtn">Выход</a></li>
+            </ul>
+        </div>
+
+        <div class="col-md-10 p-4">
+            <h2>Добро пожаловать, <span id="staffName">...</span>!</h2>
+            <div class="alert alert-info mt-3" id="roleAlert"></div>
+
+            <div class="row mt-4">
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header bg-primary text-white">
+                            <i class="fas fa-calendar-alt me-2"></i>Быстрые действия
+                        </div>
+                        <div class="card-body">
+                            <a href="/staff/availability" class="btn btn-outline-primary w-100 mb-2">
+                                <i class="fas fa-plus-circle"></i> Добавить доступность
+                            </a>
+                            <button id="quickActionBtn" class="btn btn-outline-success w-100">
+                                <i class="fas fa-play-circle"></i> <span id="quickActionText">Перейти к заказам</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header bg-success text-white">
+                            <i class="fas fa-chart-line me-2"></i>Статистика
+                        </div>
+                        <div class="card-body">
+                            <p><strong>Активных заказов:</strong> <span id="activeOrders">0</span></p>
+                            <p><strong>Отработано часов (месяц):</strong> <span id="hoursThisMonth">0</span></p>
+                            <p><strong>Заработано (месяц):</strong> <span id="earningsThisMonth">0</span> ₽</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const phone = localStorage.getItem('phone');
+
+    if (!token) window.location.href = '/login';
+
+    let userRole = '';
+
+    async function loadStaffData() {
+        try {
+            const response = await fetch(`/api/staff/${phone}`, {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const staff = await response.json();
+            document.getElementById('staffName').innerText = staff.firstName + ' ' + staff.lastName;
+            userRole = staff.roleTitle;
+
+            const ordersLink = document.getElementById('ordersLink');
+            const quickActionBtn = document.getElementById('quickActionBtn');
+            const quickActionText = document.getElementById('quickActionText');
+
+            if (userRole === 'курьер') {
+                document.getElementById('roleAlert').innerHTML = '<i class="fas fa-motorcycle me-2"></i>Вы вошли как <strong>Курьер</strong>';
+                ordersLink.style.display = 'block';
+                ordersLink.querySelector('a').href = '/courier/orders';
+                quickActionText.innerText = 'Мои заказы на доставку';
+                quickActionBtn.onclick = () => window.location.href = '/courier/orders';
+            } else if (userRole === 'сборщик') {
+                document.getElementById('roleAlert').innerHTML = '<i class="fas fa-boxes me-2"></i>Вы вошли как <strong>Сборщик</strong>';
+                ordersLink.style.display = 'block';
+                ordersLink.querySelector('a').href = '/picker/orders';
+                quickActionText.innerText = 'Мои заказы на сборку';
+                quickActionBtn.onclick = () => window.location.href = '/picker/orders';
+            } else {
+                document.getElementById('roleAlert').innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Роль не определена';
+            }
+
+            await loadStats();
+
+        } catch (error) {
+            console.error('Ошибка:', error);
+        }
+    }
+
+    async function loadStats() {
+        try {
+            let ordersUrl = '';
+            if (userRole === 'курьер') {
+                ordersUrl = `/api/staff/${phone}/courier-orders`;
+            } else if (userRole === 'сборщик') {
+                ordersUrl = `/api/staff/${phone}/picker-orders`;
+            }
+
+            if (ordersUrl) {
+                const ordersResponse = await fetch(ordersUrl, {
+                    headers: {'Authorization': `Bearer ${token}`}
+                });
+                const orders = await ordersResponse.json();
+                const activeCount = orders.filter(o => o.statusTitle !== 'доставлен' && o.statusTitle !== 'отменён').length;
+                document.getElementById('activeOrders').innerText = activeCount;
+            }
+
+            const now = new Date();
+            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0,10);
+
+            const earningsResponse = await fetch(`/api/staff/${phone}/earnings?fromDate=${firstDay}&toDate=${lastDay}`, {
+                headers: {'Authorization': `Bearer ${token}`}
+            });
+            const earnings = await earningsResponse.json();
+            document.getElementById('hoursThisMonth').innerText = earnings.totalHours || 0;
+            document.getElementById('earningsThisMonth').innerText = earnings.totalAmount || 0;
+
+        } catch (error) {
+            console.error('Ошибка загрузки статистики:', error);
+        }
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', (e) => {
+        e.preventDefault();
+        localStorage.clear();
+        window.location.href = '/login';
+    });
+
+    loadStaffData();
+</script>
+</body>
+</html>
